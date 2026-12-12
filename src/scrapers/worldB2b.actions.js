@@ -189,10 +189,19 @@ async function fetchOrderDetail(context, detailUrl, refLabel = "") {
         if (!bold) continue;
         const tds = row.querySelectorAll("td");
 
+        // Cell markup: <b>PART</b> / LINE [<br><div class="labels-wrap">badges</div>].
+        // Badges such as "Promo Price" sit in their own elements after a <br>,
+        // so the line code is read from the bare text nodes right after the <b>
+        // only, stopping at the first element. Reading the cell's innerText
+        // glued the badge on ("BSH Promo Price", PR6404).
         const partCellText = norm(tds[1]?.innerText || "");
         const slash = partCellText.lastIndexOf("/");
         const partNumber = norm(bold.textContent || (slash >= 0 ? partCellText.slice(0, slash) : partCellText));
-        const partLineCode = slash >= 0 ? norm(partCellText.slice(slash + 1)) : "";
+        let lineText = "";
+        for (let n = bold.nextSibling; n && n.nodeType === Node.TEXT_NODE; n = n.nextSibling) {
+          lineText += n.textContent;
+        }
+        const partLineCode = norm(lineText.replace(/^\s*\//, ""));
 
         const ehcText = norm(tds[2]?.innerText || "");
         const coreText = norm(tds[3]?.innerText || "");
