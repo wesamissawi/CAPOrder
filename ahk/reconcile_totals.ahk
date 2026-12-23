@@ -154,6 +154,7 @@ Sleep, 200
 Send, !p
 Sleep, 1000
 
+DismissSageDateWarning()
 journal_entry := GetSageTxnNumber(10)
 if (journal_entry = "") {
     FileAppend, RECONCILE_ERROR:journal-missing`n, *

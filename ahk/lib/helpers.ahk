@@ -224,6 +224,32 @@ GetTextByClassRe(WinTitle, ClassRegex, TextRegex := "", Nth := 1) {
 
 
 
+; After posting, Sage sometimes shows a "date precedes session date" confirmation
+; before the transaction window. Left unanswered, that window never opens and the
+; run hangs until it is killed. Poll for up to ~6s and answer Yes; stop early once
+; the transaction window is up. Same check as enterSagePurchases.ahk.
+DismissSageDateWarning() {
+    Loop, 20 {
+        if WinExist("Sage 50 - Confirmation") {
+            WinGetText, warnText, Sage 50 - Confirmation
+            Log("Sage confirmation after posting, answering Yes: " . RegExReplace(warnText, "\s+", " "))
+            WinActivate, Sage 50 - Confirmation
+            WinWaitActive, Sage 50 - Confirmation, , 2
+            if (ErrorLevel) {
+                Log("ERROR: could not activate the Sage confirmation window")
+                return false
+            }
+            Send, y
+            Sleep, 500
+            return true
+        }
+        if WinExist("Sage 50 - Transaction Confirmation")
+            return false
+        Sleep, 300
+    }
+    return false
+}
+
 GetSageTxnNumber(timeout := 15) {
     title := "Sage 50 - Transaction Confirmation"
 

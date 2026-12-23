@@ -116,6 +116,7 @@ Send, %newRef%
 Send, !p
 Sleep, 1000
 
+DismissSageDateWarning()
 journal_entry := GetSageTxnNumber(10)
 
 ;MsgBox, 64, Update Invoice, Journal captured:`n%journal_entry%
