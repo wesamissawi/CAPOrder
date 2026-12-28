@@ -27,7 +27,10 @@
     },
     "files": [
       "**/*",
-      "renderer/dist/**/*"
+      "renderer/dist/**/*",
+      "!**/.env*",
+      "!.claude",
+      "!.claude/**/*"
     ],
     "extraResources": [
       {
