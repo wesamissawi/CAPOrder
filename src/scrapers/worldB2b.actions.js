@@ -239,8 +239,8 @@ async function fetchOrderDetail(context, detailUrl, refLabel = "") {
           extended: moneyStr(extRaw),
           extendedValue: num(extRaw),
           // EHC cell = per-unit fee, and the line Total INCLUDES it (cost 25.07
-          // + EHC 1.35 prints 26.42); the scraper splits that out. The Core
-          // cell has not been seen filled yet, so it is kept raw and flagged.
+          // + EHC 1.35 prints 26.42), and the Core charge too; the scraper
+          // splits both out (applyScrapedEhc, splitScrapedCore).
           ehcRaw: ehcText,
           ehcUnit: num(ehcText),
           coreRaw: coreText,

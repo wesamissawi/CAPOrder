@@ -44,6 +44,59 @@ function applyScrapedEhc(lineItems) {
   });
 }
 
+// The line Total also includes the core charge (PW1313: cost 55.64 + core 20.00
+// prints 75.64). Take it out of the part and give it its own "CORE <line>" row,
+// the same shape the old World scraper and the invoice-built orders use, so
+// Sage gets a core item to return against. Run after applyScrapedEhc, so the
+// part's extension no longer holds the EHC.
+//
+// Only a quantity-1 core has been seen, so whether the cell is per-unit or for
+// the whole line is read off the line's own arithmetic. If neither fits, the
+// line is left alone and reported in `unresolved` rather than guessed at.
+function splitScrapedCore(lineItems) {
+  const unresolved = [];
+  const out = [];
+  for (const li of lineItems) {
+    out.push(li);
+    const coreCell = parseFloat(String(li.coreRaw || "").replace(/[^\d.-]/g, ""));
+    if (li.core || !li.coreRaw || coreCell === 0) continue;
+
+    const qty = Number(li.quantity) || 0;
+    const ext = Number(li.extendedValue);
+    const included = ext - Number(li.costPriceValue) * qty;
+    // The printed cost is rounded, so allow half a cent per unit plus a cent.
+    const near = (n) => Math.abs(included - n) <= 0.01 + 0.005 * qty + 1e-6;
+    let coreExt = null;
+    if (coreCell > 0 && qty > 0) {
+      if (near(coreCell * qty)) coreExt = cents(coreCell * qty);
+      else if (near(coreCell)) coreExt = coreCell;
+    }
+    if (coreExt === null) {
+      unresolved.push(li);
+      continue;
+    }
+
+    const partExt = cents(ext - coreExt);
+    out[out.length - 1] = { ...li, extended: String(partExt), extendedValue: partExt };
+    const coreUnit = cents(coreExt / qty);
+    out.push({
+      partLineCode: `CORE ${li.partLineCode || ""}`.trim(),
+      partNumber: li.partNumber || "",
+      costPrice: String(coreUnit),
+      costPriceValue: coreUnit,
+      partDescription: `World Core: ${li.partNumber || ""}`.trim(),
+      quantity: li.quantity,
+      extended: String(coreExt),
+      extendedValue: coreExt,
+      core: true,
+      addedToOutstanding: false,
+      hasEnvironmentalFee: false,
+      environmentalFeeAmount: null,
+    });
+  }
+  return { lineItems: out, unresolved };
+}
+
 function patchSageEhc(order) {
   const sage = Array.isArray(order.sage_lineItems) ? order.sage_lineItems : [];
   order.sage_lineItems = sage.map((li, idx) => {
@@ -161,13 +214,14 @@ async function getWorldB2bOrders(options = {}) {
       const detailRes = await fetchOrderDetail(context, order.modalUrl || order.href, order.reference);
       if (detailRes.ok && detailRes.detail) {
         const d = detailRes.detail;
-        order.lineItems = applyScrapedEhc(d.lineItems || []);
+        const split = splitScrapedCore(applyScrapedEhc(d.lineItems || []));
+        order.lineItems = split.lineItems;
         order.reference = order.reference || d.reference;
         if (d.fromLocation) order.fromLocation = d.fromLocation;
         order.detailStored = true;
         order.detailFetchedAt = new Date().toISOString();
         detailFetched += 1;
-        if (order.lineItems.some((li) => li.coreRaw)) toReview.push(order.reference);
+        if (split.unresolved.length) toReview.push(order.reference);
       } else {
         order.detailError = detailRes.error || detailRes.reason || "detail-fetch-failed";
         statusLog.push(`✖ Detail failed for ${order.reference}: ${order.detailError}`);
@@ -177,7 +231,7 @@ async function getWorldB2bOrders(options = {}) {
     statusLog.push(`Detail fetch complete. ${detailFetched} detail pages scraped.`);
     if (toReview.length) {
       statusLog.push(
-        `Orders with a Core cell filled (core NOT split into its own line yet — review): ${toReview.join(", ")}`
+        `Orders with a Core charge that doesn't match the line total (NOT split into its own line — review): ${toReview.join(", ")}`
       );
     }
 
@@ -231,4 +285,4 @@ async function getWorldB2bOrders(options = {}) {
   }
 }
 
-module.exports = { getWorldB2bOrders };
+module.exports = { getWorldB2bOrders, applyScrapedEhc, splitScrapedCore, patchSageEhc };
